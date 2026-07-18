@@ -2,6 +2,7 @@
 # fredx181, 2026-06-26, stripped down version of mklive-sid
 # supports only .conf files as an argument, e.g. ./build-sid /path/to/myconfig.conf
 # no dependency on yad (as this has no GUI), no dependency on files to download from the 'MakeLive' repository.
+# 2026-07-18, added option to create a pseudo full system setup directly (if edited in .conf file to PFULL="TRUE")
 
 # below uncommented will enable the snapshot repository, comment out to disable
 export SNAPSHOT="deb http://snapshot.debian.org/archive/debian/20240823 trixie main"
@@ -120,6 +121,7 @@ SYSTEMD="'"$SYSTEMD"'"
 RUNXTERM="'"$RUNXTERM"'"
 LBINITRD="'"$LBINITRD"'"
 ISOUEFI="'"$ISOUEFI"'"
+PFULL="'"$PFULL"'"
 ### End configuration
 
 # A selection of firmware packages available (mostly for wireless):
@@ -200,6 +202,7 @@ export SYSTEMD="$SYSTEMD"
 export RUNXTERM="$RUNXTERM"
 export LBINITRD="$LBINITRD"
 export ISOUEFI="$ISOUEFI"
+export PFULL="$PFULL"
 
 if [ "$(uname -m)" = "i686" ]; then
 echo
@@ -359,10 +362,12 @@ fi
 cr_build_info
 
 #[ "$ISOUEFI" = "TRUE" ] && tar -zxf ../isodata-sid-uefi.tar.gz || tar -zxf ../isodata-sid.tar.gz
+if [ "$PFULL" != "TRUE" ]; then
 [ "$ISOUEFI" = "TRUE" ] && cp -a ../isodata-uefi isodata || cp -a ../isodata isodata
 ok_or_failed
 
 mkdir -p isodata/live/rootcopy  # create it, as github doesn't support empty directories
+fi
 
 echo -e "\e[0;36mCopy scripts, required for porteus-boot, to the chroot...\033[0m"
 cp -af ../dog-boot-sid-20221012/* chroot/
@@ -372,6 +377,8 @@ echo -e "\e[0;36mExtract initrd skeleton, required for porteus-boot, to chroot/t
 tar -zxf ../initrdport-bullseye.tar.gz -C chroot/tmp
 #cp -af initrdport-bullseye chroot/tmp/  # copy initrd skeleton to chroot/tmp/
 ok_or_failed
+
+[ "$PFULL" = "TRUE" ] && cp -a ../initramfs-tools_0.142+deb12u1_all.deb ../debs/
 
 echo -e "\e[0;36mCopy .deb packages from ../debs (if existing) to chroot/tmp/...\033[0m"
 echo -e "\e[0;36mTo be installed at the end of the general install process\033[0m"
@@ -695,8 +702,8 @@ if [ "$CRYPTSETUP" = "" ]; then
 echo "CRYPTSETUP=y" >> /etc/cryptsetup-initramfs/conf-hook
 fi
 echo
-
-if [ $LBINITRD = TRUE ]; then
+[ "$PFULL" = "" ] && PFULL=FALSE 
+if [ $LBINITRD = TRUE ] && [ "$PFULL" != "TRUE" ]; then
 echo -e "\e[0;36mGenerate initrd.img . . .\033[0m"
 mkinitramfs -c xz -k -o /tmp/tmpapt/boot/initrd.img  $kernel
 else
@@ -811,16 +818,26 @@ sleep 3
 fi
 
 rm -fr chroot/var/tmp/*
-[ $LBINITRD = TRUE ] && mv -f  chroot/tmp/tmpapt/boot/initrd.img isodata/live/
+if [ $LBINITRD = TRUE ] && [ "$PFULL" != "TRUE" ]; then
+mv -f  chroot/tmp/tmpapt/boot/initrd.img isodata/live/
+mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+fi
+if [ "$PFULL" = "FALSE" ] || [ "$PFULL" = "" ]; then
 mv -f  chroot/tmp/initrd1.xz isodata/live/
 mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+elif [ "$PFULL" = "TRUE" ]; then
+mkdir live
+mv -f  chroot/tmp/initrd1.xz live/
+mv -f chroot/tmp/tmpapt/boot/vmlinuz-* live/vmlinuz1
+fi
 kernel=$(ls chroot/lib/modules/)
 
+if [ "$PFULL" = "FALSE" ] || [ "$PFULL" = "" ]; then
 mkdir -p $kernel/usr/lib/modules
 mkdir -p $kernel/boot
-
 mv chroot/lib/modules/* $kernel/usr/lib/modules/
 mv chroot/tmp/tmpapt/boot/config-* $kernel/boot/
+fi
 rm -fr chroot/tmp/*
 echo
 
@@ -849,6 +866,7 @@ find ../rootcopy -mindepth 1 ! -name ReadMe -exec cp -af "{}" chroot/ \; 2> /dev
 
 export nmu=""  # no-merged-usr not supported anymore post-bookworm
 
+    if [ "$PFULL" = "FALSE" ] || [ "$PFULL" = "" ]; then
 # Allow the user to makes changes in chroot just before creating filesystem.squashfs 
 echo "At this point you may want to add/edit/delete files in chroot folder"
 echo "Also you can add .squashfs modules in the isodata/live folder, to be included in the ISO"
@@ -943,6 +961,21 @@ echo -e "\e[0;32mFinished! If all went well, sid/DebLive_sid-$ARCH.iso has been 
 cd ..
 echo
 fi
+    elif [ "$PFULL" = "TRUE" ]; then
+echo "At this point you may want to add/edit/delete files in chroot folder"
+read -sp "Press ENTER to continue . . . "
+echo
+echo -e "\e[0;33mCreating pseudo full install setup . . .\033[0m"
+echo
+echo -e "\e[0;33mMove chroot to live/pfull/filesystem . . .\033[0m"
+mkdir -p live/pfull live/optional live/rootcopy
+mv chroot live/pfull/filesystem
+ok_or_failed
+mkdir -p live/pfull/workdir/work
+cd ..
+echo
+echo -e "\e[0;32mFinished! If all went well, pseudo full install sid/live/pfull has been created.\nAt the boot cmdline, instead of changes=... use pfull=... \ne.g. pfull=/build-sid/sid/live\n\nHave a good day!\033[0m"
+    fi
 
 # read -s -n 1 -p "Press any key to close . . ."
 

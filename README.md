@@ -1,5 +1,7 @@
 ## build-sid
-### Create a Debian sid minimal live system similar to 'DebianDog'
+### Create a Debian sid minimal live system similar to 'DebianDog'   
+
+**Updated 2026-07-18:** added option to create a pseudo full system directly.   
 
 See more info about usage and changes/fixes at https://forum.puppylinux.com/viewtopic.php?p=172966#p172966       
 
