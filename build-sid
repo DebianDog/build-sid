@@ -2,7 +2,6 @@
 # fredx181, 2026-06-26, stripped down version of mklive-sid
 # supports only .conf files as an argument, e.g. ./build-sid /path/to/myconfig.conf
 # no dependency on yad (as this has no GUI), no dependency on files to download from the 'MakeLive' repository.
-# 2026-07-18, added option to create a pseudo full system setup directly (if edited in .conf file to PFULL="TRUE")
 
 # below uncommented will enable the snapshot repository, comment out to disable
 export SNAPSHOT="deb http://snapshot.debian.org/archive/debian/20240823 trixie main"
@@ -378,11 +377,14 @@ tar -zxf ../initrdport-bullseye.tar.gz -C chroot/tmp
 #cp -af initrdport-bullseye chroot/tmp/  # copy initrd skeleton to chroot/tmp/
 ok_or_failed
 
-[ "$PFULL" = "TRUE" ] && cp -a ../initramfs-tools_0.142+deb12u1_all.deb ../debs/
-
 echo -e "\e[0;36mCopy .deb packages from ../debs (if existing) to chroot/tmp/...\033[0m"
 echo -e "\e[0;36mTo be installed at the end of the general install process\033[0m"
 find ../debs -name *.deb -exec cp -af "{}" chroot/tmp/ \; 2> /dev/null
+
+if [ "$PFULL" = "TRUE" ]; then 
+mkdir -p chroot/tmp/ifs
+cp -a ../initramfs-tools_0.142+deb12u1_all.deb chroot/tmp/ifs/
+fi
 
 # copy 'extra-commands' script to chroot/tmp to be executed at the end of running in chroot
 cp -a ../extra-commands chroot/tmp/
@@ -649,10 +651,20 @@ fi
 
 # install .deb packages if existing in /tmp/
 echo -e "\e[0;36mInstall .deb package(s) if existing in /tmp/...\033[0m"
+# except below initramfs-tools pkg (possible leftover from earlier run must be removed)
+[ -e /tmp/initramfs-tools_0.142+deb12u1_all.deb ] && rm -f /tmp/initramfs-tools_0.142+deb12u1_all.deb
 apt install /tmp/*.deb 2> /dev/null
 rm -f /tmp/*.deb 2> /dev/null
 
+if [ "$PFULL" = "TRUE" ]; then
+# install .deb package if existing in /tmp/ifs
+echo -e "\e[0;36mInstall modified initramfs-tools .deb package...\033[0m"
+apt install /tmp/ifs/*.deb 2> /dev/null
+rm -f /tmp/ifs/*.deb 2> /dev/null
+fi
+
 ### install the kernel
+if [ "$PFULL" != "TRUE" ]; then
 echo -e "\e[0;36mInstall the kernel, download and extract\033[0m"
 mkdir -p /tmp/tmpapt
 
@@ -681,6 +693,22 @@ cp -a /tmp/tmpapt/usr/lib/modules /lib/
 fi
 cp -a /tmp/tmpapt/boot/config-* /boot/
 depmod $kernel
+
+elif [ "$PFULL" = "TRUE" ]; then
+echo -e "\e[0;36mInstall the kernel, download and install\033[0m"
+mkdir -p /tmp/tmpapt
+
+if [ "$ARCH" = "i386" ]; then  # install bookworm kernel (linux-image-6.1)
+wget -q -O tmp.html http://deb.debian.org/debian/pool/main/l/linux/
+BWKERN=`cat tmp.html | grep -o -E "linux-image-6.1[^<>]*?i386.deb" | grep 686-pae-unsigned | grep -v ".-rt" | tail -1`
+wget http://deb.debian.org/debian/pool/main/l/linux/$BWKERN -O /tmp/tmpapt/$BWKERN
+apt install /tmp/tmpapt/$BWKERN 2> /dev/null
+fi
+  if [ "$ARCH" = "amd64" ]; then
+  apt-get install linux-image-amd64 -y
+  kernel=$(ls /usr/lib/modules/)  # kernel in usr/lib/modules
+  fi
+fi
 
 ############ End of installing packages ############
 
@@ -825,10 +853,11 @@ fi
 if [ "$PFULL" = "FALSE" ] || [ "$PFULL" = "" ]; then
 mv -f  chroot/tmp/initrd1.xz isodata/live/
 mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+
 elif [ "$PFULL" = "TRUE" ]; then
 mkdir live
 mv -f  chroot/tmp/initrd1.xz live/
-mv -f chroot/tmp/tmpapt/boot/vmlinuz-* live/vmlinuz1
+mv -f chroot/boot/vmlinuz-* live/vmlinuz1
 fi
 kernel=$(ls chroot/lib/modules/)
 
