@@ -691,7 +691,7 @@ else
 kernel=$(ls /tmp/tmpapt/usr/lib/modules/)  # kernel in usr/lib/modules
 cp -a /tmp/tmpapt/usr/lib/modules /lib/
 fi
-cp -a /tmp/tmpapt/boot/config-* /boot/
+cp -a /tmp/tmpapt/boot/config-* /boot/ 2> /dev/null
 depmod $kernel
 
 elif [ "$PFULL" = "TRUE" ]; then
@@ -848,16 +848,22 @@ fi
 rm -fr chroot/var/tmp/*
 if [ $LBINITRD = TRUE ] && [ "$PFULL" != "TRUE" ]; then
 mv -f  chroot/tmp/tmpapt/boot/initrd.img isodata/live/
-mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+# mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+### support also newer kernel 7.2 (that vmlinuz is /tmp/tmpapt/lib/modules/<kernel>/vmlinuz)
+[ -f chroot/tmp/tmpapt/boot/vmlinuz-* ] && mv chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1 2> /dev/null || cp -a chroot/tmp/tmpapt/usr/lib/modules/*/vmlinuz isodata/live/vmlinuz1
 fi
 if [ "$PFULL" = "FALSE" ] || [ "$PFULL" = "" ]; then
 mv -f  chroot/tmp/initrd1.xz isodata/live/
-mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+# mv -f chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1
+### support also newer kernel 7.2 (that vmlinuz is /tmp/tmpapt/lib/modules/<kernel>/vmlinuz)
+[ -f chroot/tmp/tmpapt/boot/vmlinuz-* ] && mv chroot/tmp/tmpapt/boot/vmlinuz-* isodata/live/vmlinuz1 2> /dev/null || cp -a chroot/tmp/tmpapt/usr/lib/modules/*/vmlinuz isodata/live/vmlinuz1
 
 elif [ "$PFULL" = "TRUE" ]; then
 mkdir live
 mv -f  chroot/tmp/initrd1.xz live/
-mv -f chroot/boot/vmlinuz-* live/vmlinuz1
+# mv -f chroot/boot/vmlinuz-* live/vmlinuz1
+### support also newer kernel 7.2 (that vmlinuz is /tmp/tmpapt/lib/modules/<kernel>/vmlinuz)
+[ -f chroot/boot/vmlinuz-* ] && mv chroot/boot/vmlinuz-* live/vmlinuz1 2> /dev/null || cp -a chroot/usr/lib/modules/*/vmlinuz live/vmlinuz1
 fi
 kernel=$(ls chroot/lib/modules/)
 
@@ -865,7 +871,10 @@ if [ "$PFULL" = "FALSE" ] || [ "$PFULL" = "" ]; then
 mkdir -p $kernel/usr/lib/modules
 mkdir -p $kernel/boot
 mv chroot/lib/modules/* $kernel/usr/lib/modules/
-mv chroot/tmp/tmpapt/boot/config-* $kernel/boot/
+# mv chroot/tmp/tmpapt/boot/config-* $kernel/boot/
+### support also newer kernel 7.2 (that config is /tmp/tmpapt/lib/modules/<kernel>/config)
+[ -f chroot/tmp/tmpapt/boot/config-* ] && mv chroot/tmp/tmpapt/boot/config-* $kernel/boot/ 2> /dev/null || cp -a chroot/tmp/tmpapt/usr/lib/modules/*/config $kernel/boot/
+
 fi
 rm -fr chroot/tmp/*
 echo
