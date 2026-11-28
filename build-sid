@@ -653,7 +653,11 @@ fi
 echo -e "\e[0;36mInstall .deb package(s) if existing in /tmp/...\033[0m"
 # except below initramfs-tools pkg (possible leftover from earlier run must be removed)
 [ -e /tmp/initramfs-tools_0.142+deb12u1_all.deb ] && rm -f /tmp/initramfs-tools_0.142+deb12u1_all.deb
-apt install /tmp/*.deb 2> /dev/null
+#apt install /tmp/*.deb 2> /dev/null
+#rm -f /tmp/*.deb 2> /dev/null
+for i in /tmp/*.deb; do
+apt install $i -y
+done
 rm -f /tmp/*.deb 2> /dev/null
 
 if [ "$PFULL" = "TRUE" ]; then
@@ -753,6 +757,13 @@ echo -e "\e[0;36mAs requested, keep locale files and configure default locale\03
 apt install locales -y
 dpkg-reconfigure locales
 fi
+
+# Update /usr/share/icons/hicolor/index.theme
+update-icon-caches usr/share/icons/*/
+
+# Update /usr/share/applications/mimeinfo.cache
+# It is need to do after change .desktop files
+update-desktop-database
 
 # finally, run script /tmp/extra-commands
 /tmp/extra-commands
